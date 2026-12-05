@@ -78,4 +78,4 @@ revoke all on public.gs0z1_bot_users, public.gs0z1_bot_states, public.gs0z1_subm
 grant all on public.gs0z1_bot_users, public.gs0z1_bot_states, public.gs0z1_submissions,
   public.gs0z1_favorites, public.gs0z1_message_links, public.gs0z1_donations
   to service_role;
-grant usage, select on all sequences in schema public to service_role;
+grant usage, select on sequence public.gs0z1_favorites_id_seq, public.gs0z1_donations_id_seq to service_role;
