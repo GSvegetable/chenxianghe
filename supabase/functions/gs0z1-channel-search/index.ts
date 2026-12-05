@@ -337,8 +337,8 @@ async function tg(token: string, method: string, payload: Record<string, unknown
   return response;
 }
 
-function send(token: string, chatId: number | string, text: string) {
-  return tg(token, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
+function send(token: string, chatId: number | string, text: string, replyMarkup?: Record<string, unknown>) {
+  return tg(token, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
 }
 
 function formatResults(posts: any[], total: number, query: string) {
