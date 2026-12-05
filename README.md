@@ -49,7 +49,7 @@ Supabase Edge Function 会自动读取平台提供的 `SUPABASE_URL` 和 `SUPABA
 2. 将 `@gsyxycbot` 添加到 `@gs0z1` 频道并授予管理员权限，以接收频道新文章和编辑事件。
 3. 在 Telegram Bot API 中设置 Webhook，地址为部署后的 `https://你的Vercel域名/api/webhook`，并设置相同的 `WEBHOOK_SECRET`。允许的更新类型为 `message`、`inline_query`、`channel_post`、`edited_channel_post`。
 
-Webhook URL 和 secret 配置好后，访问 `/api/health` 可检查服务状态。
+在 Supabase Secrets 配置好三个变量后，打开部署站点的 `/setup.html`，输入 `ADMIN_SECRET`，页面会自动注册 Telegram Webhook 并设置命令菜单。之后访问 `/api/health` 可检查服务状态。最后仍需在 BotFather 执行 `/setinline`，并将机器人添加为频道管理员。
 
 ## 历史文章导入
 
