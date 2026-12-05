@@ -40,7 +40,7 @@ Deno.serve(async (request: Request) => {
       body: JSON.stringify({
         url: "https://gs0z1-channel-search.vercel.app/api/webhook",
         secret_token: webhookSecret,
-        allowed_updates: ["message", "inline_query", "channel_post", "edited_channel_post"],
+        allowed_updates: ["message", "inline_query", "channel_post", "edited_channel_post", "callback_query"],
       }),
     });
     const webhookResult = await webhookResponse.json();
@@ -118,7 +118,8 @@ async function handleUpdate(update: Record<string, any>, token: string) {
     await handleInline(update.inline_query, token);
     return;
   }
-  if (update.message?.text) await handleMessage(update.message, token);
+  if (update.callback_query) { await handlePostCallback(update.callback_query, token); return; }
+  if (update.message) await handleMessage(update.message, token);
 }
 
 function extractText(post: Record<string, any>) {
@@ -179,27 +180,150 @@ async function handleInline(query: Record<string, any>, token: string) {
 }
 
 async function handleMessage(message: Record<string, any>, token: string) {
-  const text = String(message.text ?? "").trim();
-  const [rawCommand, ...rest] = text.split(/\s+/);
-  const command = rawCommand.split("@")[0].toLowerCase();
-  const query = rest.join(" ").trim();
-  const chatId = message.chat.id;
-
-  if (command === "/hp" || command === "/help" || command === "/start") {
-    await send(token, chatId, `你好！我是 @${BOT_USERNAME}，用于搜索 @${CHANNEL} 频道文章。
-
-/so 关键词 — 搜索文章
-
-也可以在任意聊天输入：@${BOT_USERNAME} 关键词`);
+  if (message.chat?.type !== "private") return;
+  const userId = Number(message.from?.id);
+  const chatId = Number(message.chat.id);
+  await ensureInteractiveWebhook(token);
+  if (!await isChannelAdmin(token, userId)) {
+    await send(token, chatId, "这个发布入口仅对 @gs0z1 频道管理员开放。请确认你是频道管理员，并且机器人也是频道管理员。");
     return;
   }
-  if (command === "/so" || command === "/sou" || command === "/search") {
-    if (!query) return send(token, chatId, "请在命令后输入关键词，例如：/so 安卓");
-    const { posts, total } = await searchPosts(query);
-    if (!posts.length) return send(token, chatId, "没有找到匹配文章。试试更短或更通用的关键词。");
-    return send(token, chatId, formatResults(posts, total, query));
+  const value = String(message.text ?? message.caption ?? "").trim();
+  const command = value.split(/\s+/)[0]?.split("@")[0].toLowerCase();
+  if (command === "/start" || command === "/hp" || command === "/help") {
+    await send(token, chatId, "我是频道作品发布助手。\n\n发送 /new 开始新作品，然后随意把视频、图片和文字发给我。文字字段建议写成：\n英文名：作品英文名\n中文名：作品中文名\nGitHub：https://github.com/...\n标签：#标签1 #标签2\n\n素材收齐后点「生成预览」。只有你点击「确认发布」，我才会发布到频道。\n\n/new 新建草稿 · /preview 预览 · /cancel 取消\n\n不接入 AI，只按固定模板整理素材。");
+    return;
   }
+  if (command === "/new") {
+    await putDraft(userId, chatId, { fields: {}, media: [], code: null });
+    await send(token, chatId, "新草稿已建立。现在把视频、图片、标题、GitHub 链接和标签随手发来即可，不用按顺序。", draftKeys());
+    return;
+  }
+  if (command === "/cancel") {
+    await supabase.from("gs0z1_post_drafts").delete().eq("user_id", userId);
+    await send(token, chatId, "草稿已取消。发送 /new 可以重新开始。");
+    return;
+  }
+  let draft = await getDraft(userId) ?? { fields: {}, media: [], code: null };
+  if (command === "/preview") { await showDraftPreview(token, chatId, userId, draft); return; }
 
+  const media = getIncomingMedia(message);
+  draft.media = [...(draft.media ?? []), ...media].slice(0, 10);
+  if (value && !value.startsWith("/")) parseDraftText(draft, value);
+  await putDraft(userId, chatId, draft);
+  await send(token, chatId, "素材已收下。\n\n" + draftInfo(draft) + "\n\n继续发送素材，或点击「生成预览」。", draftKeys());
+}
+
+async function ensureInteractiveWebhook(token: string) {
+  const secret = Deno.env.get("WEBHOOK_SECRET");
+  if (!secret) throw new Error("WEBHOOK_SECRET missing");
+  await tg(token, "setWebhook", { url: "https://gs0z1-channel-search.vercel.app/api/webhook", secret_token: secret, allowed_updates: ["message", "inline_query", "channel_post", "edited_channel_post", "callback_query"] });
+  await tg(token, "setMyCommands", { commands: [{ command: "new", description: "新建频道作品草稿" }, { command: "preview", description: "预览待发布作品" }, { command: "cancel", description: "取消草稿" }, { command: "hp", description: "帮助" }] });
+}
+
+async function isChannelAdmin(token: string, userId: number) {
+  try {
+    const result = await tgResult(token, "getChatMember", { chat_id: "@gs0z1", user_id: userId });
+    return ["creator", "administrator"].includes(result?.status);
+  } catch { return false; }
+}
+async function tgResult(token: string, method: string, payload: Record<string, unknown>) {
+  const response = await fetch(\`https://api.telegram.org/bot\${token}/\${method}\`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error(\`Telegram \${method}: \${JSON.stringify(data)}\`);
+  return data.result;
+}
+async function getDraft(userId: number) {
+  const { data, error } = await supabase.from("gs0z1_post_drafts").select("draft").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  return data?.draft ?? null;
+}
+async function putDraft(userId: number, chatId: number, draft: any) {
+  const { error } = await supabase.from("gs0z1_post_drafts").upsert({ user_id: userId, chat_id: chatId, draft, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  if (error) throw error;
+}
+function getIncomingMedia(m: any) {
+  if (m.video) return [{ type: "video", file_id: m.video.file_id }];
+  if (m.animation) return [{ type: "animation", file_id: m.animation.file_id }];
+  if (m.photo?.length) return [{ type: "photo", file_id: m.photo[m.photo.length - 1].file_id }];
+  if (m.document) return [{ type: "document", file_id: m.document.file_id }];
+  return [];
+}
+function parseDraftText(draft: any, value: string) {
+  const loose: string[] = [];
+  for (const line of value.split(/\r?\n/).map((x: string) => x.trim()).filter(Boolean)) {
+    const m = line.match(/^(英文名|英文标题|English|中文名|中文标题|Chinese|GitHub|项目链接|标签|Tags?)\s*[:：]\s*(.*)$/i);
+    if (!m) { loose.push(line); continue; }
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (/^(英文名|英文标题|english)$/i.test(k)) draft.fields.en = v;
+    else if (/^(中文名|中文标题|chinese)$/i.test(k)) draft.fields.zh = v;
+    else if (/^(github|项目链接)$/i.test(k)) draft.fields.github = v;
+    else if (/^(标签|tags?)$/i.test(k)) draft.fields.tags = v.split(/[\s,，、]+/).filter(Boolean).map((x: string) => x.startsWith("#") ? x : "#" + x).slice(0, 2);
+  }
+  if (loose.length) draft.notes = [...(draft.notes ?? []), loose.join("\n")].slice(-10);
+}
+function draftInfo(d: any) {
+  return [\`视频/图片：\${d.media?.length ?? 0} 个\`, \`英文名：\${d.fields.en || "待补充"}\`, \`中文名：\${d.fields.zh || "待补充"}\`, \`GitHub：\${d.fields.github || "待补充"}\`, \`标签：\${d.fields.tags?.join(" ") || "待补充"}\`].join("\n");
+}
+function missingDraft(d: any) {
+  const f = d.fields ?? {}, missing = [];
+  if (!f.en) missing.push("英文名");
+  if (!f.zh) missing.push("中文名");
+  if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/i.test(f.github ?? "")) missing.push("GitHub 项目链接");
+  if (!(f.tags?.length === 2)) missing.push("两个标签");
+  if (!(d.media?.length)) missing.push("视频或图片");
+  return missing;
+}
+function draftKeys() {
+  return { inline_keyboard: [[{ text: "生成预览", callback_data: "post:preview" }, { text: "取消草稿", callback_data: "post:cancel" }]] };
+}
+function postHtml(d: any) {
+  const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const code = d.code ?? "A???";
+  return \`<b>\${esc(d.fields.en)}</b>\n<b>\${esc(d.fields.zh)}</b>\n\n<a href="\${esc(d.fields.github)}">GitHub</a> · <a href="https://t.me/gs0z1/236">Back</a> · <a href="https://t.me/gsyxycbot">Bot</a>\n\n\${d.fields.tags.map(esc).join(" ")} #\${code}\`;
+}
+async function showDraftPreview(token: string, chatId: number, userId: number, d: any) {
+  const missing = missingDraft(d);
+  if (missing.length) { await send(token, chatId, "还缺少：\n• " + missing.join("\n• ") + "\n\n补齐后再生成预览。"); return; }
+  if (!d.code) {
+    const { data, error } = await supabase.rpc("gs0z1_next_work_code");
+    if (error) throw error;
+    d.code = data;
+    await putDraft(userId, chatId, d);
+  }
+  const media = d.media[0], caption = postHtml(d);
+  const keyboard = { inline_keyboard: [[{ text: "确认发布到频道", callback_data: "post:publish" }], [{ text: "继续补充", callback_data: "post:continue" }, { text: "取消草稿", callback_data: "post:cancel" }]] };
+  if (media.type === "video") await tg(token, "sendVideo", { chat_id: chatId, video: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
+  else if (media.type === "photo") await tg(token, "sendPhoto", { chat_id: chatId, photo: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
+  else await tg(token, "sendDocument", { chat_id: chatId, document: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
+  if (d.media.length > 1) await send(token, chatId, \`另外还收到了 \${d.media.length - 1} 个素材，发布时会一并发送。\`);
+}
+async function handlePostCallback(q: any, token: string) {
+  const userId = Number(q.from?.id), chatId = Number(q.message?.chat?.id), action = String(q.data ?? "");
+  await tg(token, "answerCallbackQuery", { callback_query_id: q.id });
+  if (!userId || !chatId || !await isChannelAdmin(token, userId)) { if (chatId) await send(token, chatId, "只有频道管理员可以操作发布。"); return; }
+  const d = await getDraft(userId);
+  if (!d) { await send(token, chatId, "草稿已不存在，请发送 /new。"); return; }
+  if (action === "post:cancel") { await supabase.from("gs0z1_post_drafts").delete().eq("user_id", userId); await send(token, chatId, "草稿已取消。"); return; }
+  if (action === "post:preview") { await showDraftPreview(token, chatId, userId, d); return; }
+  if (action === "post:continue") { await send(token, chatId, "继续发送素材即可，之后再次生成预览。", draftKeys()); return; }
+  if (action !== "post:publish") return;
+  const missing = missingDraft(d);
+  if (missing.length) { await send(token, chatId, "还缺少：" + missing.join("、")); return; }
+  const caption = postHtml(d);
+  let firstId: number | null = null;
+  for (let i = 0; i < d.media.length; i++) {
+    const m = d.media[i];
+    const method = m.type === "video" ? "sendVideo" : m.type === "photo" ? "sendPhoto" : m.type === "animation" ? "sendAnimation" : "sendDocument";
+    const key = m.type === "video" ? "video" : m.type === "photo" ? "photo" : m.type === "animation" ? "animation" : "document";
+    const payload: any = { chat_id: "@gs0z1", [key]: m.file_id };
+    if (i === 0) { payload.caption = caption; payload.parse_mode = "HTML"; }
+    const result = await tgResult(token, method, payload);
+    if (i === 0) firstId = result.message_id;
+  }
+  await supabase.from("gs0z1_post_publish_log").insert({ work_code: d.code, message_id: firstId, published_by: userId });
+  await supabase.from("gs0z1_post_drafts").delete().eq("user_id", userId);
+  await send(token, chatId, \`已发布到 @gs0z1！作品编号：\${d.code}\nhttps://t.me/gs0z1/\${firstId}\`);
 }
 
 async function tg(token: string, method: string, payload: Record<string, unknown>) {
