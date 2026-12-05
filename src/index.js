@@ -164,7 +164,7 @@ function excerpt(body, query, max=180) {
   return (start ? "…" : "") + clean.slice(start, start + max) + (clean.length > start + max ? "…" : "");
 }
 function safeTags(value) { try { return JSON.parse(value || "[]"); } catch { return []; } }
-function escapeLike(s) { return s.replace(/[!%_]/g, "!return s.replace(/[\\%_]/g, "\\$&");"); }
+function escapeLike(s) { return s.replace(/[!%_]/g, "!$&"); }
 function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 async function send(env, chat_id, text) { return tg(env, "sendMessage", { chat_id, text, disable_web_page_preview: true }); }
 async function tg(env, method, payload) {
