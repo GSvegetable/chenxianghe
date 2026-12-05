@@ -39,14 +39,18 @@
           method: "POST",
           headers: { "Authorization": "Bearer " + document.getElementById("secret").value }
         });
-        const data = await response.json();
-        result.textContent = JSON.stringify(data, null, 2);
-        if (response.ok && data.ok) {
+        const raw = await response.text();
+        let data;
+        try { data = JSON.parse(raw); } catch { data = null; }
+        result.textContent = data
+          ? "HTTP " + response.status + "\n" + JSON.stringify(data, null, 2)
+          : "HTTP " + response.status + "\n服务器返回了非 JSON 内容：\n" + raw.slice(0, 1200);
+        if (response.ok && data?.ok) {
           result.textContent += "\n\n初始化成功。请再到 BotFather 执行 /setinline，并把机器人添加到频道。";
           document.getElementById("secret").value = "";
         }
-      } catch {
-        result.textContent = "请求失败，请稍后重试。";
+      } catch (error) {
+        result.textContent = "网络请求未能完成：" + (error?.message || String(error));
       } finally {
         button.disabled = false;
       }
