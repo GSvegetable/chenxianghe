@@ -1,79 +1,79 @@
-# @gs0z1 Telegram 频道检索机器人
+# 宫水 Telegram 机器人
 
-面向 Telegram 频道 [@gs0z1](https://t.me/gs0z1) 的全文检索机器人 [@gsyxycbot](https://t.me/gsyxycbot)。
+服务于频道 [@gs0z1](https://t.me/gs0z1) 的作品助手 [@gsyxycbot](https://t.me/gsyxycbot)。
 
-当前架构：**Vercel Functions + Supabase Postgres + Supabase Edge Function**。不接 AI，不调用任何模型 API。
+本项目采用 Vercel Functions + Supabase Edge Functions + Supabase Postgres。机器人不依赖 AI API。
 
-## 功能
+## 用户功能
 
-- `/sou 关键词`：搜索频道文章，返回原文链接
-- Inline Mode：在任意聊天输入 `@gsyxycbot 关键词`
-- `/latest`：最新文章
-- `/tags`：标签统计
-- `/random`：随机发现
-- 新文章自动入库，编辑文章同步更新
-- 多词搜索、相关度排序和分页
-- 受保护的历史文章批量导入接口（每批最多 500 篇）
+- 固定底部回复键盘：我的、设置、主菜单
+- 投稿：发送文字介绍、图片、演示视频或链接；支持分多条发送，提交后进入人工审核
+- 审核：管理员通过后自动发布到频道，拒绝后通知投稿人
+- 双向联系：用户直接给机器人发送消息，管理员在转发消息上点击回复即可回信
+- 频道搜索：复用频道文章索引，支持机器人搜索和 Inline Mode
+- 我的：收藏作品、投稿记录
+- 设置：中文/英文、通知开关
+- 打赏：Telegram Stars 账单；USDT（TRC20）展示收款地址
+- UI 快速接入：入口引导用户到宫水作品站查看作品提供的两行接入代码
 
-## 架构
+## 管理员
 
-- Vercel：公开入口、Webhook 代理和状态页
-- Supabase Edge Function：Telegram 更新处理与机器人逻辑
-- Supabase Postgres：独立的 `gs0z1_channel_posts` 表和搜索 RPC
-- 数据表启用 RLS，匿名用户和普通登录用户没有访问权限；只有 Edge Function 使用服务端密钥访问
+管理员权限由 Telegram 数字用户 ID 确定，不依赖可变的用户名。
 
-## 部署状态与配置
+1. 在私聊机器人发送 `/whoami`，获取自己的 Telegram 数字 ID。
+2. 在 Supabase 项目 Edge Functions → Secrets 中设置 `ADMIN_USER_ID`。
+3. 管理员打开机器人即可看到管理中心。
+4. 用户私信会转发给管理员；管理员直接回复转发消息即可回信。
+5. 投稿审核在管理中心的待审核列表中完成。
 
-项目已连接的 Supabase 项目：
-`izvdwjqixnhsxskjsolq`
+不要将 Telegram Bot Token、Webhook Secret、Admin Secret 或 Supabase Service Role Key 提交到 Git。
 
-Edge Function：
-`gs0z1-channel-search`
+## 环境变量
 
-Vercel API 路由：
-- `/api/webhook`
-- `/api/import`
-- `/api/health`
+Supabase Edge Function Secrets：
 
-在 Supabase Dashboard 的 Edge Functions → Secrets 中设置以下三个变量（不要提交到 Git）：
+- `BOT_TOKEN`：Telegram Bot Token。若曾在聊天或公开位置暴露，先在 BotFather 撤销并重新生成。
+- `WEBHOOK_SECRET`：至少 32 字符的随机 Webhook 密钥。
+- `ADMIN_SECRET`：至少 32 字符的初始化/历史导入密钥。
+- `ADMIN_USER_ID`：管理员的 Telegram 数字用户 ID。
+- Supabase 自动提供 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY`。
 
-- `BOT_TOKEN`：Telegram Bot Token
-- `WEBHOOK_SECRET`：随机生成的 Webhook secret，至少 32 个字符
-- `ADMIN_SECRET`：随机生成的历史导入密钥，至少 32 个字符
+## 数据库迁移
 
-Supabase Edge Function 会自动读取平台提供的 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY`，无需将数据库服务密钥放进 Vercel 或 GitHub。
+按顺序执行 `supabase/migrations/` 中的 SQL：
 
-## Telegram 设置
+1. `202612050001_gs0z1_channel_search.sql`：频道文章索引与搜索函数。
+2. `202612050002_bot_v3.sql`：用户、投稿、收藏、双向消息映射和 Stars 支付记录。
 
-1. 在 BotFather 中执行 `/setinline`，选择 `@gsyxycbot` 并设置提示文字。
-2. 将 `@gsyxycbot` 添加到 `@gs0z1` 频道并授予管理员权限，以接收频道新文章和编辑事件。
-3. 在 Telegram Bot API 中设置 Webhook，地址为部署后的 `https://你的Vercel域名/api/webhook`，并设置相同的 `WEBHOOK_SECRET`。允许的更新类型为 `message`、`inline_query`、`channel_post`、`edited_channel_post`。
+迁移保留原有 `gs0z1_channel_posts` 文章数据，不会清空历史索引。
 
-在 Supabase Secrets 配置好三个变量后，打开部署站点的 `/setup.html`，输入 `ADMIN_SECRET`，页面会自动注册 Telegram Webhook 并设置命令菜单。之后访问 `/api/health` 可检查服务状态。最后仍需在 BotFather 执行 `/setinline`，并将机器人添加为频道管理员。
+## 部署与 Webhook
 
-## 历史文章导入
+Vercel 连接 GitHub `main` 分支自动部署。Supabase Edge Function 源码位于 `supabase/functions/gs0z1-channel-search/index.ts`。
 
-Telegram Bot API 不提供读取频道全部历史消息的接口。机器人加入频道后可以自动收录新文章和编辑事件；已有历史内容需要从 Telegram Desktop 导出的频道数据整理后导入。
+部署完成并配置 Secrets、执行数据库迁移后：
 
-请求地址：`POST /api/import`
+1. 打开 `https://gs0z1-channel-search.vercel.app/setup.html`。
+2. 输入 `ADMIN_SECRET`，初始化 Webhook。
+3. 将机器人添加为 `@gs0z1` 频道管理员，授予发布消息权限。
+4. 在 BotFather 检查 Inline Mode 是否开启。
+5. 访问 `/api/health` 检查服务。
 
-请求头：
-```
-Authorization: Bearer YOUR_ADMIN_SECRET
-Content-Type: application/json
-```
+## 打赏说明
 
-请求体：
-```json
-{
-  "posts": [
-    { "message_id": 123, "date": 1760000000, "text": "文章正文" }
-  ]
-}
-```
+- Stars：机器人使用 Telegram 原生 XTR Invoice。成功付款通过 Telegram 的 `successful_payment` 更新记录。
+- USDT：当前提供 TRON/TRC20 收款地址并由管理员人工核对交易哈希；尚未接入链上自动确认。请勿发送私钥或助记词。
+- 钱包地址：`TPPUNhW6p1YGiumhKeu2p1j1UBS3ok4cgY`
 
-每批最多 500 篇。导出文件、Bot Token、Webhook secret 和 Admin secret 均不得提交到仓库。
+## 搜索与历史数据
 
-## 本地与变更
+- 频道新消息和编辑消息会自动同步到 `gs0z1_channel_posts`。
+- Telegram Bot API 不提供读取频道全部历史消息的接口；历史数据需要从 Telegram Desktop 导出后通过受保护的 `POST /api/import` 导入。
+- 搜索沿用现有 Postgres RPC，不需要 AI API。
 
-Vercel 通过 GitHub 的 `main` 分支自动部署。Supabase Edge Function 源码位于 `supabase/functions/gs0z1-channel-search/index.ts`，数据库迁移位于 `supabase/migrations/`。
+## 安全边界
+
+- 投稿默认 pending，只有管理员点击「通过并发布」后才会发布。
+- 用户投稿内容按纯文本发布，不将用户内容当作 HTML 解析。
+- 用户数据表启用 RLS，仅 Edge Function 的 service role 访问。
+- Stars 支付通过 Telegram 原生支付更新确认；USDT 目前为人工核对。

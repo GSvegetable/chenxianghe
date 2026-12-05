@@ -19,7 +19,7 @@
 <body>
   <main>
     <h1>初始化 Telegram 机器人</h1>
-    <p>先在 Supabase Edge Function Secrets 中配置 BOT_TOKEN、WEBHOOK_SECRET 和 ADMIN_SECRET。然后在此输入 ADMIN_SECRET，即可自动注册 Webhook 并设置机器人命令菜单。密钥只会发送给服务端，不会保存在此页面。</p>
+    <p>先在 Supabase Edge Function Secrets 中配置 BOT_TOKEN、WEBHOOK_SECRET、ADMIN_SECRET 和 ADMIN_USER_ID。管理员先在机器人私聊发送 /whoami 获取数字用户 ID。然后在此输入 ADMIN_SECRET，即可自动注册 Webhook 并设置机器人命令菜单。密钥只会发送给服务端，不会保存在此页面。</p>
     <form id="setup">
       <input id="secret" type="password" autocomplete="off" placeholder="输入 ADMIN_SECRET" required>
       <button type="submit">注册 Webhook 并初始化</button>
