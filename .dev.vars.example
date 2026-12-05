@@ -1,3 +1,4 @@
 BOT_TOKEN=replace-with-a-new-token
-WEBHOOK_SECRET=replace-with-a-random-secret
-ADMIN_SECRET=replace-with-a-random-secret
+WEBHOOK_SECRET=replace-with-a-random-secret-at-least-32-chars
+ADMIN_SECRET=replace-with-a-random-secret-at-least-32-chars
+ADMIN_USER_ID=your-telegram-numeric-user-id
