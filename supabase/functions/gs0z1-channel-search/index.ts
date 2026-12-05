@@ -50,12 +50,8 @@ Deno.serve(async (request: Request) => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         commands: [
-          { command: "start", description: "使用说明" },
-          { command: "help", description: "帮助" },
-          { command: "sou", description: "搜索频道文章" },
-          { command: "latest", description: "最新文章" },
-          { command: "tags", description: "浏览文章标签" },
-          { command: "random", description: "随机发现" },
+          { command: "hp", description: "帮助" },
+          { command: "so", description: "搜索文章" },
         ],
       }),
     });
@@ -189,37 +185,21 @@ async function handleMessage(message: Record<string, any>, token: string) {
   const query = rest.join(" ").trim();
   const chatId = message.chat.id;
 
-  if (command === "/start" || command === "/help") {
-    await send(token, chatId, `你好！我是 @${BOT_USERNAME}，专门检索 @${CHANNEL} 的历史文章。\n\n/sou 关键词 — 搜索文章\n也可以在任意聊天输入：@${BOT_USERNAME} 关键词\n\n/latest — 最新文章\n/tags — 浏览文章标签\n/random — 随机发现`);
+  if (command === "/hp" || command === "/help" || command === "/start") {
+    await send(token, chatId, \`你好！我是 @\${BOT_USERNAME}，用于搜索 @\${CHANNEL} 频道文章。
+
+/so 关键词 — 搜索文章
+
+也可以在任意聊天输入：@\${BOT_USERNAME} 关键词\`);
     return;
   }
-  if (command === "/sou" || command === "/search") {
-    if (!query) return send(token, chatId, "请在命令后输入关键词，例如：/sou 安卓");
+  if (command === "/so" || command === "/sou" || command === "/search") {
+    if (!query) return send(token, chatId, "请在命令后输入关键词，例如：/so 安卓");
     const { posts, total } = await searchPosts(query);
     if (!posts.length) return send(token, chatId, "没有找到匹配文章。试试更短或更通用的关键词。");
     return send(token, chatId, formatResults(posts, total, query));
   }
-  if (command === "/latest") {
-    const { data, error } = await supabase.from(TABLE).select("*").order("posted_at", { ascending: false }).limit(10);
-    if (error) throw error;
-    return send(token, chatId, data?.length ? formatResults(data, data.length, "最新文章") : "暂时还没有收录文章。");
-  }
-  if (command === "/tags") {
-    const { data, error } = await supabase.from(TABLE).select("tags").order("posted_at", { ascending: false }).limit(5000);
-    if (error) throw error;
-    const counts = new Map<string, number>();
-    for (const row of data ?? []) {
-      for (const tag of Array.isArray(row.tags) ? row.tags : []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    }
-    const lines = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([tag, count]) => `#${tag}（${count}）`);
-    return send(token, chatId, lines.length ? "频道文章标签：\n" + lines.join("\n") : "目前还没有可浏览的标签。");
-  }
-  if (command === "/random") {
-    const { data, error } = await supabase.from(TABLE).select("*").limit(1000);
-    if (error) throw error;
-    const picked = data?.length ? data[Math.floor(Math.random() * data.length)] : null;
-    return send(token, chatId, picked ? formatResults([picked], 1, "随机发现") : "暂时还没有收录文章。");
-  }
+
 }
 
 async function tg(token: string, method: string, payload: Record<string, unknown>) {
