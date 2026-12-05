@@ -1,0 +1,12 @@
+name = "gs0z1-channel-search"
+main = "src/index.js"
+compatibility_date = "2026-12-05"
+
+[vars]
+CHANNEL_USERNAME = "gs0z1"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gs0z1-channel-search"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
