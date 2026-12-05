@@ -183,6 +183,8 @@ async function handleMessage(message: Record<string, any>, token: string) {
   if (message.chat?.type !== "private") return;
   const userId = Number(message.from?.id);
   const chatId = Number(message.chat.id);
+  await registerBotUser(userId, chatId);
+  await deliverPendingRelease(token, userId, chatId);
   await ensureInteractiveWebhook(token);
   if (!await isChannelAdmin(token, userId)) {
     await send(token, chatId, "这个发布入口仅对 @gs0z1 频道管理员开放。请确认你是频道管理员，并且机器人也是频道管理员。");
@@ -212,6 +214,29 @@ async function handleMessage(message: Record<string, any>, token: string) {
   if (value && !value.startsWith("/")) parseDraftText(draft, value);
   await putDraft(userId, chatId, draft);
   await send(token, chatId, "素材已收下。\n\n" + draftInfo(draft) + "\n\n继续发送素材，或点击「生成预览」。", draftKeys());
+}
+
+async function registerBotUser(userId: number, chatId: number) {
+  const { error } = await supabase.from("gs0z1_bot_users").upsert({
+    user_id: userId, chat_id: chatId, last_seen_at: new Date().toISOString(),
+  }, { onConflict: "user_id", ignoreDuplicates: false });
+  if (error) throw error;
+}
+
+async function deliverPendingRelease(token: string, userId: number, chatId: number) {
+  const { data: user, error: userError } = await supabase
+    .from("gs0z1_bot_users").select("last_notified_version").eq("user_id", userId).maybeSingle();
+  if (userError) throw userError;
+  const { data: release, error: releaseError } = await supabase
+    .from("gs0z1_bot_releases").select("version,title,notes").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (releaseError) throw releaseError;
+  if (!release || user?.last_notified_version === release.version) return;
+  const lines = (release.notes ?? []).map((note: string) => "• " + note).join("\n");
+  const text = "📢 机器人更新通知\n\n版本：" + release.version + "\n" + release.title + "\n\n本次更新：\n" + lines + "\n\n感谢使用宫水频道助手。";
+  await tgResult(token, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
+  const { error: updateError } = await supabase.from("gs0z1_bot_users")
+    .update({ last_notified_version: release.version }).eq("user_id", userId);
+  if (updateError) throw updateError;
 }
 
 async function ensureInteractiveWebhook(token: string) {
