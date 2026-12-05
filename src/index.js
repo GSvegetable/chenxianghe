@@ -92,7 +92,7 @@ async function handleInline(query, env) {
     id: String(post.message_id),
     title: titleOf(post.body),
     description: excerpt(post.body, q),
-    input_message_content: { message_text: `🔎 ${escapeHtml(titleOf(post.body))}\n\n${escapeHtml(excerpt(post.body, q, 500))}\n\n来源：@ ${CHANNEL}`, parse_mode: "HTML" },
+    input_message_content: { message_text: `🔎 ${escapeHtml(titleOf(post.body))}\n\n${escapeHtml(excerpt(post.body, q, 500))}\n\n来源：@${CHANNEL}`, parse_mode: "HTML" },
     reply_markup: { inline_keyboard: [[{ text: "查看频道原文", url: post.link }]] },
   }));
   await tg(env, "answerInlineQuery", {
@@ -136,12 +136,12 @@ async function handleMessage(message, env) {
 async function searchPosts(db, query, offset, limit) {
   const terms = [...new Set(query.toLowerCase().split(/[\s，,。.!！?？、;；]+/).filter(Boolean))].slice(0, 8);
   if (!terms.length) return { posts: [], total: 0 };
-  const conditions = terms.map(() => "lower(body) LIKE ?").join(" AND ");
+  const conditions = terms.map(() => "lower(body) LIKE ? ESCAPE '!'").join(" AND ");
   const params = terms.map(term => `%${escapeLike(term)}%`);
   let count = await db.prepare(`SELECT COUNT(*) AS n FROM posts WHERE ${conditions}`).bind(...params).first();
   let where = conditions;
   if (!count?.n) {
-    where = terms.map(() => "lower(body) LIKE ?").join(" OR ");
+    where = terms.map(() => "lower(body) LIKE ? ESCAPE '!'").join(" OR ");
     count = await db.prepare(`SELECT COUNT(*) AS n FROM posts WHERE ${where}`).bind(...params).first();
   }
   const { results } = await db.prepare(`SELECT * FROM posts WHERE ${where} ORDER BY posted_at DESC LIMIT ? OFFSET ?`)
@@ -164,7 +164,7 @@ function excerpt(body, query, max=180) {
   return (start ? "…" : "") + clean.slice(start, start + max) + (clean.length > start + max ? "…" : "");
 }
 function safeTags(value) { try { return JSON.parse(value || "[]"); } catch { return []; } }
-function escapeLike(s) { return s.replace(/[\\%_]/g, "\\$&"); }
+function escapeLike(s) { return s.replace(/[!%_]/g, "!return s.replace(/[\\%_]/g, "\\$&");"); }
 function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 async function send(env, chat_id, text) { return tg(env, "sendMessage", { chat_id, text, disable_web_page_preview: true }); }
 async function tg(env, method, payload) {
