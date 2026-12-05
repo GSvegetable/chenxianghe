@@ -26,6 +26,43 @@ Deno.serve(async (request: Request) => {
 
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
 
+  if (url.pathname.endsWith("/setup")) {
+    const adminSecret = Deno.env.get("ADMIN_SECRET");
+    if (!adminSecret || request.headers.get("Authorization") !== `Bearer ${adminSecret}`) {
+      return new Response("Unauthorized", { status: 401 });
+    }
+    const token = Deno.env.get("BOT_TOKEN");
+    const webhookSecret = Deno.env.get("WEBHOOK_SECRET");
+    if (!token || !webhookSecret) return json({ error: "BOT_TOKEN and WEBHOOK_SECRET must be configured" }, 503);
+    const webhookResponse = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url: "https://gs0z1-channel-search.vercel.app/api/webhook",
+        secret_token: webhookSecret,
+        allowed_updates: ["message", "inline_query", "channel_post", "edited_channel_post"],
+      }),
+    });
+    const webhookResult = await webhookResponse.json();
+    if (!webhookResponse.ok || !webhookResult.ok) return json({ ok: false, step: "setWebhook", result: webhookResult }, 502);
+    const commandsResponse = await fetch(`https://api.telegram.org/bot${token}/setMyCommands`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        commands: [
+          { command: "start", description: "使用说明" },
+          { command: "help", description: "帮助" },
+          { command: "sou", description: "搜索频道文章" },
+          { command: "latest", description: "最新文章" },
+          { command: "tags", description: "浏览文章标签" },
+          { command: "random", description: "随机发现" },
+        ],
+      }),
+    });
+    const commandsResult = await commandsResponse.json();
+    return json({ ok: Boolean(commandsResult.ok), webhook: webhookResult, commands: commandsResult });
+  }
+
   if (url.pathname.endsWith("/import")) {
     const adminSecret = Deno.env.get("ADMIN_SECRET");
     if (!adminSecret || request.headers.get("Authorization") !== `Bearer ${adminSecret}`) {
