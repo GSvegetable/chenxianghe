@@ -113,7 +113,7 @@ async function onCallback(q:any) {
   if(data==="menu:home"){await home(chat,isAdmin(uid));return;}
   if(data==="menu:submit"){await startSubmission(chat,uid);return;}
   if(data==="menu:search"){await setState(uid,{mode:"search"});await send(chat,"发送你想找的作品关键词。也可以使用 /search 关键词。",mainKeyboard());return;}
-  if(data==="menu:integrate"){await send(chat,"宫水的部分 UI 作品支持快速接入。打开作品后，找到「快速接入」区域，复制提供的两行代码即可。\n\n作品与接入说明：https://gongshui.com",mainKeyboard());return;}
+  if(data==="menu:integrate"){await send(chat,"宫水的部分 UI 作品支持快速接入。打开作品后，找到「快速接入」区域，复制提供的两行代码即可。\n\n作品与接入说明：https://xn--3bts89a.com",mainKeyboard());return;}
   if(data==="menu:donate"){await donateMenu(chat);return;}
   if(data==="menu:help"){await send(chat,"使用说明\n\n• 投稿：提交作品素材，确认后进入人工审核。\n• 搜索：输入关键词查找频道作品。\n• 我的：查看收藏和投稿记录。\n• 联系：直接给机器人发送消息，宫水会收到。\n\n请勿发送广告、违法内容或无关文件。",mainKeyboard());return;}
   if(data==="admin:home" && isAdmin(uid)){await adminHome(chat);return;}
