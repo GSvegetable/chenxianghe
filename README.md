@@ -1,135 +1,79 @@
-# gs0z1 频道检索机器人
+# @gs0z1 Telegram 频道检索机器人
 
-Telegram 频道文章搜索机器人：Cloudflare Workers + D1，无 AI API、无模型调用费用。
+面向 Telegram 频道 [@gs0z1](https://t.me/gs0z1) 的全文检索机器人 [@gsyxycbot](https://t.me/gsyxycbot)。
 
-- 频道：[@gs0z1](https://t.me/gs0z1)
-- 机器人：[@gsyxycbot](https://t.me/gsyxycbot)
-- 搜索命令：`/sou 关键词`
-- Inline Mode：在任意聊天输入 `@gsyxycbot 关键词`
-- 其他命令：`/latest`、`/tags`、`/random`
+当前架构：**Vercel Functions + Supabase Postgres + Supabase Edge Function**。不接 AI，不调用任何模型 API。
 
 ## 功能
 
-- 收录机器人加入频道后收到的新文章。
-- 文章编辑时同步更新索引。
-- 多关键词搜索、相关度排序、结果分页。
-- Inline 搜索结果可直接跳转频道原文。
-- 标签统计、最新文章和随机发现。
-- 受保护的批量导入接口，供历史文章回填。
+- `/sou 关键词`：搜索频道文章，返回原文链接
+- Inline Mode：在任意聊天输入 `@gsyxycbot 关键词`
+- `/latest`：最新文章
+- `/tags`：标签统计
+- `/random`：随机发现
+- 新文章自动入库，编辑文章同步更新
+- 多词搜索、相关度排序和分页
+- 受保护的历史文章批量导入接口（每批最多 500 篇）
 
-## 部署
+## 架构
 
-### 1. 创建 D1 数据库
+- Vercel：公开入口、Webhook 代理和状态页
+- Supabase Edge Function：Telegram 更新处理与机器人逻辑
+- Supabase Postgres：独立的 `gs0z1_channel_posts` 表和搜索 RPC
+- 数据表启用 RLS，匿名用户和普通登录用户没有访问权限；只有 Edge Function 使用服务端密钥访问
 
-安装 Node.js 后，在仓库目录执行：
+## 部署状态与配置
 
-```bash
-npm install
-npx wrangler login
-npx wrangler d1 create gs0z1-channel-search
-```
+项目已连接的 Supabase 项目：
+`izvdwjqixnhsxskjsolq`
 
-把命令输出的 database_id 填入 `wrangler.toml` 的 `database_id`，然后执行：
+Edge Function：
+`gs0z1-channel-search`
 
-```bash
-npx wrangler d1 migrations apply gs0z1-channel-search --remote
-```
+Vercel API 路由：
+- `/api/webhook`
+- `/api/import`
+- `/api/health`
 
-### 2. 配置密钥
+在 Supabase Dashboard 的 Edge Functions → Secrets 中设置以下三个变量（不要提交到 Git）：
 
-先在 BotFather 撤销曾经公开过的旧 Token 并生成新 Token。不要把 Token 提交到仓库。
+- `BOT_TOKEN`：Telegram Bot Token
+- `WEBHOOK_SECRET`：随机生成的 Webhook secret，至少 32 个字符
+- `ADMIN_SECRET`：随机生成的历史导入密钥，至少 32 个字符
 
-```bash
-npx wrangler secret put BOT_TOKEN
-npx wrangler secret put WEBHOOK_SECRET
-npx wrangler secret put ADMIN_SECRET
-```
+Supabase Edge Function 会自动读取平台提供的 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY`，无需将数据库服务密钥放进 Vercel 或 GitHub。
 
-每次命令提示输入时，分别粘贴新 Bot Token、随机生成的 webhook 密钥、随机生成的历史导入密钥。三个值应不同。
+## Telegram 设置
 
-### 3. 部署 Worker
+1. 在 BotFather 中执行 `/setinline`，选择 `@gsyxycbot` 并设置提示文字。
+2. 将 `@gsyxycbot` 添加到 `@gs0z1` 频道并授予管理员权限，以接收频道新文章和编辑事件。
+3. 在 Telegram Bot API 中设置 Webhook，地址为部署后的 `https://你的Vercel域名/api/webhook`，并设置相同的 `WEBHOOK_SECRET`。允许的更新类型为 `message`、`inline_query`、`channel_post`、`edited_channel_post`。
 
-```bash
-npm run deploy
-```
+Webhook URL 和 secret 配置好后，访问 `/api/health` 可检查服务状态。
 
-记下部署后得到的 `https://你的Worker域名`。
+## 历史文章导入
 
-### 4. 设置 Telegram Webhook
+Telegram Bot API 不提供读取频道全部历史消息的接口。机器人加入频道后可以自动收录新文章和编辑事件；已有历史内容需要从 Telegram Desktop 导出的频道数据整理后导入。
 
-将下面命令中的域名和 WEBHOOK_SECRET 替换为实际值：
+请求地址：`POST /api/import`
 
-```bash
-curl -X POST "https://api.telegram.org/bot<NEW_BOT_TOKEN>/setWebhook" \
-  -H "Content-Type: application/json" \
-  -d '{"url":"https://YOUR-WORKER.workers.dev/webhook","secret_token":"YOUR_WEBHOOK_SECRET","allowed_updates":["message","inline_query","channel_post","edited_channel_post"]}'
-```
-
-这里的 NEW_BOT_TOKEN 只在本机终端临时使用，不要粘贴到聊天或提交到 Git。
-
-### 5. 让机器人接收频道文章
-
-把 `@gsyxycbot` 添加到 `@gs0z1` 频道，并授予管理员身份（至少确保它是频道成员并能接收频道帖子更新）。之后新发布和编辑的文章会自动进入 D1 索引。
-
-### 6. 开启 Inline Mode
-
-在 Telegram 打开 `@BotFather`，执行：
-
-1. `/setinline`
-2. 选择 `@gsyxycbot`
-3. 设置占位提示，例如：`搜索 @gs0z1 频道文章…`
-
-然后可在任意聊天输入 `@gsyxycbot 安卓`。
-
-### 7. 设置命令菜单（可选）
-
-在 BotFather 的 `/setcommands` 中为该机器人设置：
-
-```
-start - 使用说明
-help - 帮助
-sou - 搜索频道文章
-latest - 最新文章
-tags - 浏览文章标签
-random - 随机发现
-```
-
-## 历史文章回填：重要说明
-
-Telegram Bot API **不会提供读取频道全部历史消息的接口**。机器人只能从加入频道并配置好 webhook 后开始接收新文章与编辑事件，因此仅部署机器人并不能自动建立完整历史索引。
-
-本项目提供 `POST /import` 接口，可将历史文章批量写入 D1。请求头使用：
-
+请求头：
 ```
 Authorization: Bearer YOUR_ADMIN_SECRET
 Content-Type: application/json
 ```
 
-请求体格式：
-
+请求体：
 ```json
 {
   "posts": [
-    { "message_id": 123, "date": 1760000000, "text": "文章正文" },
-    { "message_id": 124, "date": 1760000300, "text": "另一篇文章" }
+    { "message_id": 123, "date": 1760000000, "text": "文章正文" }
   ]
 }
 ```
 
-每批最多 500 篇。文章链接会按 `https://t.me/gs0z1/<message_id>` 自动生成。历史数据需要从频道管理员可取得的 Telegram 数据导出中整理，再分批提交到该接口；不要把导出文件或管理密钥提交到公开仓库。
+每批最多 500 篇。导出文件、Bot Token、Webhook secret 和 Admin secret 均不得提交到仓库。
 
-## 本地开发
+## 本地与变更
 
-复制 `.dev.vars.example` 为 `.dev.vars`，填入本地测试用的密钥，然后：
-
-```bash
-npm run dev
-```
-
-`.dev.vars` 已加入 gitignore。
-
-## 安全提示
-
-- 绝不提交 Bot Token、WEBHOOK_SECRET、ADMIN_SECRET 或个人导出数据。
-- 如果 Token 曾公开，必须先在 BotFather 撤销并轮换。
-- `/import` 只允许持有 ADMIN_SECRET 的请求调用。
+Vercel 通过 GitHub 的 `main` 分支自动部署。Supabase Edge Function 源码位于 `supabase/functions/gs0z1-channel-search/index.ts`，数据库迁移位于 `supabase/migrations/`。
