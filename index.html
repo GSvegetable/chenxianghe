@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <title>宫水 · 频道检索</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#111318;color:#eef0f4}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px}
+    main{width:min(620px,100%);border:1px solid #30343d;border-radius:22px;padding:32px;background:linear-gradient(145deg,#1b1f27,#14171d)}
+    .eyebrow{font-size:12px;letter-spacing:.18em;color:#9ba4b4;text-transform:uppercase}
+    h1{font-size:clamp(28px,6vw,42px);margin:14px 0 10px;letter-spacing:-.04em}
+    p{color:#aeb6c4;line-height:1.75}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+    a{color:#f3f5f8;text-decoration:none;border:1px solid #444b58;border-radius:999px;padding:11px 16px}
+    a.primary{background:#e9edf4;color:#151820;border-color:#e9edf4}
+    #status{margin-top:26px;padding-top:18px;border-top:1px solid #30343d;font-size:13px;color:#aeb6c4}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">GONGSHUI · TELEGRAM SEARCH</div>
+    <h1>频道文章检索</h1>
+    <p>搜索宫水频道的历史文章。支持关键词检索、Inline 搜索、最新文章、标签浏览与随机发现。</p>
+    <div class="actions">
+      <a class="primary" href="https://t.me/gsyxycbot">打开检索机器人</a>
+      <a href="https://t.me/gs0z1">浏览频道</a>
+    </div>
+    <div id="status">正在检查服务状态…</div>
+  </main>
+  <script>
+    fetch("/api/health").then(r=>r.json()).then(s=>{
+      document.getElementById("status").textContent = s.ok
+        ? "服务在线 · @" + s.bot + " · 频道 @" + s.channel + (s.configured ? "" : " · 尚未配置机器人密钥")
+        : "服务暂不可用";
+    }).catch(()=>{document.getElementById("status").textContent="暂时无法获取服务状态";});
+  </script>
+</body>
+</html>
