@@ -228,9 +228,9 @@ async function isChannelAdmin(token: string, userId: number) {
   } catch { return false; }
 }
 async function tgResult(token: string, method: string, payload: Record<string, unknown>) {
-  const response = await fetch(\`https://api.telegram.org/bot\${token}/\${method}\`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
   const data = await response.json();
-  if (!response.ok || !data.ok) throw new Error(\`Telegram \${method}: \${JSON.stringify(data)}\`);
+  if (!response.ok || !data.ok) throw new Error(`Telegram ${method}: ${JSON.stringify(data)}`);
   return data.result;
 }
 async function getDraft(userId: number) {
@@ -263,7 +263,7 @@ function parseDraftText(draft: any, value: string) {
   if (loose.length) draft.notes = [...(draft.notes ?? []), loose.join("\n")].slice(-10);
 }
 function draftInfo(d: any) {
-  return [\`视频/图片：\${d.media?.length ?? 0} 个\`, \`英文名：\${d.fields.en || "待补充"}\`, \`中文名：\${d.fields.zh || "待补充"}\`, \`GitHub：\${d.fields.github || "待补充"}\`, \`标签：\${d.fields.tags?.join(" ") || "待补充"}\`].join("\n");
+  return [`视频/图片：${d.media?.length ?? 0} 个`, `英文名：${d.fields.en || "待补充"}`, `中文名：${d.fields.zh || "待补充"}`, `GitHub：${d.fields.github || "待补充"}`, `标签：${d.fields.tags?.join(" ") || "待补充"}`].join("\n");
 }
 function missingDraft(d: any) {
   const f = d.fields ?? {}, missing = [];
@@ -280,7 +280,7 @@ function draftKeys() {
 function postHtml(d: any) {
   const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const code = d.code ?? "A???";
-  return \`<b>\${esc(d.fields.en)}</b>\n<b>\${esc(d.fields.zh)}</b>\n\n<a href="\${esc(d.fields.github)}">GitHub</a> · <a href="https://t.me/gs0z1/236">Back</a> · <a href="https://t.me/gsyxycbot">Bot</a>\n\n\${d.fields.tags.map(esc).join(" ")} #\${code}\`;
+  return `<b>${esc(d.fields.en)}</b>\n<b>${esc(d.fields.zh)}</b>\n\n<a href="${esc(d.fields.github)}">GitHub</a> · <a href="https://t.me/gs0z1/236">Back</a> · <a href="https://t.me/gsyxycbot">Bot</a>\n\n${d.fields.tags.map(esc).join(" ")} #${code}`;
 }
 async function showDraftPreview(token: string, chatId: number, userId: number, d: any) {
   const missing = missingDraft(d);
@@ -296,7 +296,7 @@ async function showDraftPreview(token: string, chatId: number, userId: number, d
   if (media.type === "video") await tg(token, "sendVideo", { chat_id: chatId, video: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
   else if (media.type === "photo") await tg(token, "sendPhoto", { chat_id: chatId, photo: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
   else await tg(token, "sendDocument", { chat_id: chatId, document: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
-  if (d.media.length > 1) await send(token, chatId, \`另外还收到了 \${d.media.length - 1} 个素材，发布时会一并发送。\`);
+  if (d.media.length > 1) await send(token, chatId, `另外还收到了 ${d.media.length - 1} 个素材，发布时会一并发送。`);
 }
 async function handlePostCallback(q: any, token: string) {
   const userId = Number(q.from?.id), chatId = Number(q.message?.chat?.id), action = String(q.data ?? "");
@@ -323,7 +323,7 @@ async function handlePostCallback(q: any, token: string) {
   }
   await supabase.from("gs0z1_post_publish_log").insert({ work_code: d.code, message_id: firstId, published_by: userId });
   await supabase.from("gs0z1_post_drafts").delete().eq("user_id", userId);
-  await send(token, chatId, \`已发布到 @gs0z1！作品编号：\${d.code}\nhttps://t.me/gs0z1/\${firstId}\`);
+  await send(token, chatId, `已发布到 @gs0z1！作品编号：${d.code}\nhttps://t.me/gs0z1/${firstId}`);
 }
 
 async function tg(token: string, method: string, payload: Record<string, unknown>) {
