@@ -186,11 +186,11 @@ async function handleMessage(message: Record<string, any>, token: string) {
   const chatId = message.chat.id;
 
   if (command === "/hp" || command === "/help" || command === "/start") {
-    await send(token, chatId, \`你好！我是 @\${BOT_USERNAME}，用于搜索 @\${CHANNEL} 频道文章。
+    await send(token, chatId, `你好！我是 @${BOT_USERNAME}，用于搜索 @${CHANNEL} 频道文章。
 
 /so 关键词 — 搜索文章
 
-也可以在任意聊天输入：@\${BOT_USERNAME} 关键词\`);
+也可以在任意聊天输入：@${BOT_USERNAME} 关键词`);
     return;
   }
   if (command === "/so" || command === "/sou" || command === "/search") {
