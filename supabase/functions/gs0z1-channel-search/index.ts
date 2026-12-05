@@ -274,6 +274,7 @@ function missingDraft(d: any) {
   if (!(d.media?.length)) missing.push("视频或图片");
   return missing;
 }
+function mediaRank(m: any) { return m.type === "video" ? 0 : m.type === "animation" ? 1 : m.type === "photo" ? 2 : 3; }
 function draftKeys() {
   return { inline_keyboard: [[{ text: "生成预览", callback_data: "post:preview" }, { text: "取消草稿", callback_data: "post:cancel" }]] };
 }
@@ -291,7 +292,7 @@ async function showDraftPreview(token: string, chatId: number, userId: number, d
     d.code = data;
     await putDraft(userId, chatId, d);
   }
-  const media = d.media[0], caption = postHtml(d);
+  const media = [...d.media].sort((a: any, b: any) => mediaRank(a) - mediaRank(b))[0], caption = postHtml(d);
   const keyboard = { inline_keyboard: [[{ text: "确认发布到频道", callback_data: "post:publish" }], [{ text: "继续补充", callback_data: "post:continue" }, { text: "取消草稿", callback_data: "post:cancel" }]] };
   if (media.type === "video") await tg(token, "sendVideo", { chat_id: chatId, video: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
   else if (media.type === "photo") await tg(token, "sendPhoto", { chat_id: chatId, photo: media.file_id, caption, parse_mode: "HTML", reply_markup: keyboard });
@@ -312,8 +313,9 @@ async function handlePostCallback(q: any, token: string) {
   if (missing.length) { await send(token, chatId, "还缺少：" + missing.join("、")); return; }
   const caption = postHtml(d);
   let firstId: number | null = null;
-  for (let i = 0; i < d.media.length; i++) {
-    const m = d.media[i];
+  const orderedMedia = [...d.media].sort((a: any, b: any) => mediaRank(a) - mediaRank(b));
+  for (let i = 0; i < orderedMedia.length; i++) {
+    const m = orderedMedia[i];
     const method = m.type === "video" ? "sendVideo" : m.type === "photo" ? "sendPhoto" : m.type === "animation" ? "sendAnimation" : "sendDocument";
     const key = m.type === "video" ? "video" : m.type === "photo" ? "photo" : m.type === "animation" ? "animation" : "document";
     const payload: any = { chat_id: "@gs0z1", [key]: m.file_id };
