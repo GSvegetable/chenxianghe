@@ -188,6 +188,7 @@ async function send(chatId: number | string, text: string) {
     chat_id: chatId,
     text,
     disable_web_page_preview: true,
+    reply_markup: { remove_keyboard: true },
   });
 }
 
