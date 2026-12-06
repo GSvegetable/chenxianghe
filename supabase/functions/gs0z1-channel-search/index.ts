@@ -145,8 +145,6 @@ async function replyToUser(message: any) {
     from_chat_id: message.chat.id,
     message_id: message.message_id,
   });
-  // Save the delivered message mapping too, so a user's reply to it remains associated with this conversation.
-  await saveLink(copied.result.message_id, link.user_id, link.user_chat_id, message.message_id);
   await send(message.chat.id, "✓ 已送达用户。");
 }
 
